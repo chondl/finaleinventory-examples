@@ -18,6 +18,9 @@ $password = "finale";
 // Inventory variance always applies to a single sublocation (demo data - replace with sublocation in your account)
 $sublocationName = "M0";
 
+// Supplier that the feed comes from. Supplier product ids are only unique within one supplier (demo data - replace with supplier in your account)
+$supplierPartyUrl = "/demo/api/partygroup/10001";
+
 // Map from supplier product id to new stock level for each product id (demo data, should match supplier product id values in your account)
 $stockLevelUpdate = array("71352" => 19, "2x" => 12);
     
@@ -46,12 +49,12 @@ foreach($facilityResp->facilityUrl as $idx => $facilityUrl) {
 echo "Fetch facility resource length=".count($facilityResp->facilityUrl)."\n";
 
 
-// Fetch product response and create index from supplier id to product url
+// Fetch product response and create index from supplier product id to the product urls that use it for this supplier
 $productResp = finale_fetch_resource($auth, 'resourceProduct');
 foreach($productResp->productUrl as $idx => $productUrl) {
     foreach($productResp->supplierList[$idx] as $supplier) {
-        if ($supplier->supplierProductId) {
-            $supplierProductIdLookup[$supplier->supplierProductId] = $productUrl;
+        if ($supplier->supplierProductId and $supplier->supplierPartyUrl == $supplierPartyUrl) {
+            $supplierProductIdLookup[$supplier->supplierProductId][$productUrl] = $productUrl;
         }
     }
 }
@@ -88,7 +91,10 @@ $inventory_variance_body = array(
 //   - productUrl must be specified
 //   - facilityUrl for each item must match facilityUrl for inventory variance as a whole
 foreach($stockLevelUpdate as $supplierProductId => $quantityOnHand) {
-    $productUrl = $supplierProductIdLookup[$supplierProductId];
+    // Stop before posting anything unless the id identifies exactly one product
+    $productUrls = isset($supplierProductIdLookup[$supplierProductId]) ? $supplierProductIdLookup[$supplierProductId] : array();
+    if (count($productUrls) != 1) exit("FAIL: supplierProductId=$supplierProductId matches ".count($productUrls)." products for supplier $supplierPartyUrl\n");
+    $productUrl = reset($productUrls);
     $quantityOnHandVar = $quantityOnHand - $quantityLookup[$facilityUrl][$productUrl];
     if ($quantityOnHandVar) {
         $inventory_variance_body["inventoryItemVarianceList"][] = array( 
